@@ -51,9 +51,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "mccp1_compare.h"
 #include "interrupt_manager.h"
 #include "traps.h"
+#include "mccp1_compare.h"
+#include "uart1.h"
 #include "tmr1.h"
 
 #warning "This file will be removed in future MCC releases. Use system.h instead."

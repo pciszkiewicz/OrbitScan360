@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>OrbitScan 360 - Stacja Naziemna PPI</title>
+  <style>
+    body {
+      background-color: #060d08;
+      color: #00ff66;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+    }
+    h2 { margin: 5px 0 15px 0; text-shadow: 0 0 8px #00ff66; }
+    .controls {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      margin-bottom: 10px;
+      background: #0d1f12;
+      padding: 10px 20px;
+      border: 1px solid #00ff66;
+      border-radius: 6px;
+    }
+    .debug-box {
+      margin-bottom: 15px;
+      font-size: 13px;
+      color: #88ffaa;
+      background: #030804;
+      padding: 6px 15px;
+      border: 1px dashed #00ff66;
+      border-radius: 4px;
+    }
+    button {
+      background: #00ff66;
+      color: #060d08;
+      border: none;
+      padding: 8px 16px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    button:hover { background: #33ff85; }
+    canvas {
+      border: 2px solid #00ff66;
+      border-radius: 50%;
+      box-shadow: 0 0 25px rgba(0, 255, 102, 0.25);
+      background-color: #030804;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>ORBITSCAN 360 — SONAR PPI (180°–360°)</h2>
+
+  <div class="controls">
+    <button id="connectBtn">Połącz z płytką (9600 baud)</button>
+    <div>Kąt: <strong id="angleVal">---</strong>°</div>
+    <div>Dystans: <strong id="distVal">---</strong> cm</div>
+    <div>Odebrane ramki: <strong id="pktCount">0</strong></div>
+  </div>
+
+  <div class="debug-box">
+    Surowe dane USB: <strong id="rawLog">Oczekiwanie na połączenie...</strong>
+  </div>
+
+  <canvas id="radarCanvas" width="600" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById('radarCanvas');
+    const ctx = canvas.getContext('2d');
+    const connectBtn = document.getElementById('connectBtn');
+    const angleVal = document.getElementById('angleVal');
+    const distVal = document.getElementById('distVal');
+    const pktCount = document.getElementById('pktCount');
+    const rawLog = document.getElementById('rawLog');
+
+    const CX = canvas.width / 2;
+    const CY = canvas.height / 2;
+    const MAX_RADIUS = 270;
+    const MAX_DIST_CM = 100.0;
+
+    let currentAngle = 180;
+    let points = [];
+    let packets = 0;
+
+    function drawRadar() {
+      ctx.fillStyle = 'rgba(3, 8, 4, 0.15)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(0, 255, 102, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = 'rgba(0, 255, 102, 0.6)';
+      ctx.font = '12px Courier New';
+
+      for (let i = 1; i <= 4; i++) {
+        const r = (MAX_RADIUS / 4) * i;
+        ctx.beginPath();
+        ctx.arc(CX, CY, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText((i * 25) + 'cm', CX + 5, CY - r + 14);
+      }
+
+      for (let deg = 0; deg < 360; deg += 30) {
+        const rad = (deg * Math.PI) / 180;
+        ctx.beginPath();
+        ctx.moveTo(CX, CY);
+        ctx.lineTo(CX + MAX_RADIUS * Math.cos(rad), CY + MAX_RADIUS * Math.sin(rad));
+        ctx.stroke();
+      }
+
+      const beamRad = (currentAngle * Math.PI) / 180;
+      ctx.strokeStyle = '#00ff66';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      ctx.lineTo(CX + MAX_RADIUS * Math.cos(beamRad), CY + MAX_RADIUS * Math.sin(beamRad));
+      ctx.stroke();
+
+      for (let i = points.length - 1; i >= 0; i--) {
+        const p = points[i];
+        ctx.fillStyle = `rgba(255, 50, 50, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        p.alpha -= 0.006;
+        if (p.alpha <= 0) points.splice(i, 1);
+      }
+
+      requestAnimationFrame(drawRadar);
+    }
+
+    drawRadar();
+
+    connectBtn.addEventListener('click', async () => {
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        connectBtn.textContent = 'Połączono!';
+        connectBtn.disabled = true;
+        rawLog.textContent = 'Port otwarty, czekam na dane z PIC24...';
+
+        const textDecoder = new TextDecoderStream();
+        port.readable.pipeTo(textDecoder.writable);
+        const reader = textDecoder.readable.getReader();
+
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            rawLog.textContent = JSON.stringify(value);
+            buffer += value;
+            let lines = buffer.split('\n');
+            buffer = lines.pop();
+
+            for (let line of lines) {
+              line = line.trim();
+              if (!line) continue;
+              const parts = line.split(',');
+              if (parts.length >= 2) {
+                const ang = parseFloat(parts[0]);
+                const dist = parseFloat(parts[1]);
+
+                if (!isNaN(ang)) {
+                  packets++;
+                  pktCount.textContent = packets;
+                  currentAngle = ang;
+                  angleVal.textContent = ang.toFixed(0);
+                }
+                if (!isNaN(dist)) {
+                  distVal.textContent = dist > 0 ? dist.toFixed(1) : 'Brak';
+                  if (dist > 0 && dist <= MAX_DIST_CM) {
+                    const rad = (ang * Math.PI) / 180;
+                    const r = (dist / MAX_DIST_CM) * MAX_RADIUS;
+                    points.push({
+                      x: CX + r * Math.cos(rad),
+                      y: CY + r * Math.sin(rad),
+                      alpha: 1.0
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        alert('Błąd połączenia z portem COM: ' + err.message);
+      }
+    });
+  </script>
+</body>
+</html>

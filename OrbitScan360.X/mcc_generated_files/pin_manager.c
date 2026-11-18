@@ -70,7 +70,7 @@ void PIN_MANAGER_Initialize (void)
      ***************************************************************************/
     TRISA = 0x7F96;
     TRISB = 0xFFDF;
-    TRISC = 0x03EF;
+    TRISC = 0x02EF;
 
     /****************************************************************************
      * Setting the Weak Pull Up and Weak Pull Down SFR(s)
@@ -95,5 +95,15 @@ void PIN_MANAGER_Initialize (void)
     ANSA = 0x0006;
     ANSB = 0xB20C;
     ANSC = 0x000F;
+    
+    /****************************************************************************
+     * Set the PPS
+     ***************************************************************************/
+    __builtin_write_OSCCONL(OSCCON & 0xbf); // unlock PPS
+
+    RPINR18bits.U1RXR = 0x0019;    //RC9->UART1:U1RX
+    RPOR12bits.RP24R = 0x0003;    //RC8->UART1:U1TX
+
+    __builtin_write_OSCCONL(OSCCON | 0x40); // lock PPS
 }
 

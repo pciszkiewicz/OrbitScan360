@@ -2,7 +2,7 @@
 
 manifest_file_version: 1.0.0
 project: OrbitScan360
-creation_date: 2026-11-18T19:32:53.786+01:00[Europe/Belgrade]
+creation_date: 2026-11-18T20:47:15.849+01:00[Europe/Belgrade]
 operating_system: Windows 11
 mcc_mode: IDE
 mcc_mode_version: v6.35
@@ -19,3 +19,5 @@ device_library: {library_class: com.microchip.mcc.mcu16.Mcu16PeripheralLibrary, 
 packs: {name: N/A, version: N/A}
 modules:
 - {name: com.microchip.mcc.mcu16.Mcu16PeripheralLibrary, type: CLASSIC, version: 1.171.5}
+- {name: com.microchip.mcc.foundationservices.library.FoundationServicesLibrary, type: CLASSIC,
+  version: 0.2.3}
